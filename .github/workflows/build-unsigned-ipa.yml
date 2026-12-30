@@ -41,20 +41,28 @@ jobs:
             APP_ID=com.rponnuru0518.tinyasr \
             build | tee .build/xcodebuild.log
 
-      - name: Package unsigned IPA
+      - name: Package IPA
         run: |
           APP="$(find .build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name 'TinyVoice.app' -print -quit)"
           test -n "$APP"
           rm -rf Payload TinyASR-unsigned.ipa
           mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry TinyASR-unsigned.ipa Payload
-          shasum -a 256 TinyASR-unsigned.ipa | tee TinyASR-unsigned.ipa.sha256
-          ls -lh TinyASR-unsigned.ipa
           test -f Payload/TinyVoice.app/en.tzf
           test -f Payload/TinyVoice.app/hr.tzf
           test -f Payload/TinyVoice.app/vad.onnx
           test -d Payload/TinyVoice.app/PlugIns/Dictate.appex
+          # Ad-hoc sign the extension, then the app, embeds the requested App
+          # Group entitlement so a sideloader can read what to request from Apple.
+          codesign --force --sign - --entitlements Shared.entitlements Payload/TinyVoice.app/PlugIns/Dictate.appex
+          codesign --force --sign - --entitlements Shared.entitlements Payload/TinyVoice.app
+          echo '--- embedded entitlements (app) ---'
+          codesign -d --entitlements :- Payload/TinyVoice.app
+          echo '--- embedded entitlements (keyboard) ---'
+          codesign -d --entitlements :- Payload/TinyVoice.app/PlugIns/Dictate.appex
+          zip -qry TinyASR-unsigned.ipa Payload
+          shasum -a 256 TinyASR-unsigned.ipa | tee TinyASR-unsigned.ipa.sha256
+          ls -lh TinyASR-unsigned.ipa
 
       - name: Upload IPA
         uses: actions/upload-artifact@v7

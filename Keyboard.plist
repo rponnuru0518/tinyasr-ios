@@ -35,6 +35,6 @@
 		<string>$(PRODUCT_MODULE_NAME).Keyboard</string>
 	</dict>
 	<key>VoiceGroup</key>
-	<string>$(DEVELOPMENT_TEAM).$(APP_ID).voicebridge</string>
+	<string>group.com.rponnuru0518.tinyasr</string>
 </dict>
 </plist>
