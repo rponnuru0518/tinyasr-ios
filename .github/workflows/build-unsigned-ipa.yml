@@ -1,0 +1,66 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+
+      - name: Show tool versions
+        run: |
+          xcodebuild -version
+          rustc --version
+
+      - name: Add iOS Rust target
+        run: rustup target add aarch64-apple-ios
+
+      - name: Build TinyASR engine and unpack language packs
+        run: ./prepare.sh
+
+      - name: Build TinyVoice unsigned
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project TinyVoice.xcodeproj \
+            -scheme TinyVoice \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath .build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            APP_ID=com.rponnuru0518.tinyasr \
+            build | tee .build/xcodebuild.log
+
+      - name: Package unsigned IPA
+        run: |
+          APP="$(find .build/DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name 'TinyVoice.app' -print -quit)"
+          test -n "$APP"
+          rm -rf Payload TinyASR-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry TinyASR-unsigned.ipa Payload
+          shasum -a 256 TinyASR-unsigned.ipa | tee TinyASR-unsigned.ipa.sha256
+          ls -lh TinyASR-unsigned.ipa
+          test -f Payload/TinyVoice.app/en.tzf
+          test -f Payload/TinyVoice.app/hr.tzf
+          test -f Payload/TinyVoice.app/vad.onnx
+          test -d Payload/TinyVoice.app/PlugIns/Dictate.appex
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: TinyASR-unsigned-ipa
+          path: |
+            TinyASR-unsigned.ipa
+            TinyASR-unsigned.ipa.sha256
+          if-no-files-found: error
